@@ -27,18 +27,21 @@ export function chunks(items,n=100){return Array.from({length:Math.ceil(items.le
 export function parseGuestStatus(value){
  const t=String(value).trim();if(/^\d+$/.test(t)&&Number.isSafeInteger(Number(t)))return {live:true,viewers:Number(t)};
  if(/^[a-z0-9_]+ is offline[.!]?$/i.test(t))return {live:false,viewers:null};
- return {live:null,viewers:null};
+ if(/rate limit|too many requests/i.test(t))return {live:null,viewers:null,reason:'rate_limit'};
+ if(/(?:user|channel|account).*(?:not found|does not exist|doesn.t exist|unknown)/i.test(t))return {live:null,viewers:null,reason:'not_found'};
+ return {live:null,viewers:null,reason:'unrecognized'};
 }
 async function guestStatus(login,origin){
  const key=new Request(origin+'/api/guest-status-cache/'+login);
  const cache=globalThis.caches?.default;
  try{const cached=await cache?.match(key);if(cached)return await cached.json();}catch{}
- let result={live:null,viewers:null};
+ let result={live:null,viewers:null,reason:'network'};
  try{
   const r=await fetch('https://decapi.me/twitch/viewercount/'+encodeURIComponent(login),{headers:{Accept:'text/plain'},signal:AbortSignal.timeout(7000)});
   if(r.ok)result=parseGuestStatus(await r.text());
- }catch{}
- if(result.live!==null&&cache){try{await cache.put(key,new Response(JSON.stringify(result),{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=30'}}));}catch{}}
+  else result={live:null,viewers:null,reason:r.status===429?'rate_limit':r.status===404?'not_found':r.status===403?'restricted':'upstream'};
+ }catch(e){if(e.name==='TimeoutError'||e.name==='AbortError')result.reason='timeout';}
+ if(cache){try{await cache.put(key,new Response(JSON.stringify(result),{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age='+(result.live!==null||result.reason==='rate_limit'?60:15)}}));}catch{}}
  return result;
 }
 async function guestStreams(url){
