@@ -46,12 +46,12 @@ function toggleCollapsed(id,collapsed){
 function syncCollapseButton(){const all=state.cards.size>0&&[...state.cards.values()].every(c=>c.collapsed);const b=$('collapse-all');b.textContent=all?'Развернуть все':'Свернуть все';b.disabled=!state.cards.size;}
 function toggleAllCollapsed(){const collapse=![...state.cards.values()].every(c=>c.collapsed);for(const [id,card] of state.cards){settings(id).collapsed=collapse;card.setCollapsed(collapse);}saveSettings();layout();syncCollapseButton();}
 function playbackSummary(){let count=0;for(const c of state.cards.values())if(c.isPlaying())count++;$('playback-summary').textContent='Играют: '+count+'/'+state.cards.size;}
-function createCard(s){const id=s.user_id,card=make('article','stream'),head=make('div','stream-head'),name=make('a','stream-name',s.user_name);name.href='https://www.twitch.tv/'+s.user_login;name.target='_blank';name.rel='noopener';const liveBadge=make('span','stream-live',s.guest?'Статус неизвестен':'● LIVE');const expand=button('Развернуть',()=>toggleCollapsed(id,false),'button secondary compact-expand');expand.hidden=true;const restartPlayer=()=>{const current=state.cards.get(id);if(current){current.destroy();state.cards.delete(id);render();}};const compactRestart=button('↻',restartPlayer,'button secondary compact-expand');compactRestart.title='Перезагрузить зависший плеер';compactRestart.setAttribute('aria-label','Перезагрузить плеер '+s.user_name);compactRestart.hidden=true;head.append(name,liveBadge,compactRestart,expand);const mount=make('div','player');mount.id='player-'+id;const info=make('div','stream-info'),title=make('div','stream-title'),meta=make('div','stream-meta');info.append(title,meta);const c=make('div','controls'),status=make('div','player-state','Подключение к плееру…');const pref=settings(id);pref.muted=!!state.settings.autoplayMuted;if(!Number.isFinite(pref.volume)||pref.volume<=0)pref.volume=0.5;
- let player=null,ready=false,disposed=false,playing=false,blocked=false,lastQualityRequest=null,lastQualityAt=0,manualPause=false,readyAt=0,pausedAt=0,recoveryUsed=false,recoveryAt=0;
+function createCard(s){const id=s.user_id,card=make('article','stream'),head=make('div','stream-head'),name=make('a','stream-name',s.user_name);name.href='https://www.twitch.tv/'+s.user_login;name.target='_blank';name.rel='noopener';const liveBadge=make('span','stream-live',s.guest?'Статус неизвестен':'● LIVE');const expand=button('Развернуть',()=>toggleCollapsed(id,false),'button secondary compact-expand');expand.hidden=true;const restartPlayer=()=>reloadVideo(false,Date.now());const compactRestart=button('↻',restartPlayer,'button secondary compact-expand');compactRestart.title='Перезагрузить зависший плеер';compactRestart.setAttribute('aria-label','Перезагрузить плеер '+s.user_name);compactRestart.hidden=true;head.append(name,liveBadge,compactRestart,expand);const mount=make('div','player');mount.id='player-'+id;const info=make('div','stream-info'),title=make('div','stream-title'),meta=make('div','stream-meta');info.append(title,meta);const c=make('div','controls'),status=make('div','player-state','Подключение к плееру…');const pref=settings(id);pref.muted=!!state.settings.autoplayMuted;if(!Number.isFinite(pref.volume)||pref.volume<=0)pref.volume=0.5;
+ let player=null,ready=false,disposed=false,playing=false,blocked=false,lastQualityRequest=null,lastQualityAt=0,manualPause=false,readyAt=0,pausedAt=0,recoveryUsed=false,recoveryAt=0,createdAt=Date.now(),stallAt=0,healthyAt=0,lastReloadAt=0,reloadAttempts=0,generation=0;
  const mute=button(pref.muted?'Включить звук':'Выключить звук',()=>{if(!ready)return;pref.muted=!player.getMuted();player.setMuted(pref.muted);mute.textContent=pref.muted?'Включить звук':'Выключить звук';saveSettings();});mute.disabled=true;
  const vol=make('input');vol.type='range';vol.min=0;vol.max=100;vol.value=Math.round(pref.volume*100);vol.title='Громкость';vol.setAttribute('aria-label','Громкость '+s.user_name);vol.disabled=true;vol.oninput=()=>{if(!ready)return;pref.volume=+vol.value/100;player.setVolume(pref.volume);saveSettings();};
  const quality=make('span','quality-lock','Минимум · ожидание');quality.title='Минимальное доступное видео; фиксируется автоматически';
- const play=button('▶ Смотреть',()=>{if(ready){try{if(blocked||player.isPaused()){manualPause=false;recoveryUsed=false;recoveryAt=0;pausedAt=0;player.play();}else{manualPause=true;player.pause();}}catch{status.textContent='Не удалось запустить — попробуй кнопку в плеере.';}}});play.disabled=true;
+ const play=button('▶ Смотреть',()=>{if(ready){try{if(blocked||player.isPaused()){manualPause=false;recoveryUsed=false;recoveryAt=0;pausedAt=0;reloadAttempts=0;lastReloadAt=0;player.play();}else{manualPause=true;player.pause();}}catch{status.textContent='Не удалось запустить — попробуй кнопку в плеере.';}}});play.disabled=true;
  const external=make('a','button secondary','Twitch ↗');external.href=name.href;external.target='_blank';external.rel='noopener';const fullscreen=button('⛶',()=>{if(document.fullscreenElement)document.exitFullscreen?.();else if(card.requestFullscreen)card.requestFullscreen().catch(()=>notice('Полноэкранный режим недоступен.'));else notice('Используй полноэкранный режим в самом плеере.');});fullscreen.title='Развернуть';
  const collapse=button('− Свернуть',()=>toggleCollapsed(id,true));collapse.title='Видео 400×300, компактный чат справа и баллы снизу';const restart=button('↻',restartPlayer);restart.title='Перезагрузить плеер при зависании';restart.setAttribute('aria-label','Перезагрузить плеер '+s.user_name);c.append(play,collapse,mute,vol,quality,fullscreen,restart,external,status);
  const points=make('div','points-row'),pointsIcon=make('span','points-icon','◆'),balance=make('b','points-balance','—'),balanceLabel=make('span','points-label','Баллы'),claim=make('span','points-claim','Сундук: на Twitch'),pointLink=make('a','points-link','Открыть ↗');pointLink.href=name.href;pointLink.target='_blank';pointLink.rel='noopener';const compactStatus=make('span','compact-playback','Ожидание');points.append(pointsIcon,balance,balanceLabel,claim,pointLink,compactStatus);
@@ -61,27 +61,47 @@ function createCard(s){const id=s.user_id,card=make('article','stream'),head=mak
  if(!frame){frame=make('iframe','stream-chat-frame');frame.title='Чат '+s.user_name;frame.loading='lazy';frame.src='https://www.twitch.tv/embed/'+encodeURIComponent(s.user_login)+'/chat?parent='+encodeURIComponent(location.hostname)+'&darkpopout';chatBox.append(frame);}}
 
  const body=make('div','stream-body');body.append(left,chatBox);card.append(head,body);setCollapsed(!!pref.collapsed);
- const event=(type,fn)=>{if(type)player.addEventListener(type,(...args)=>{if(!disposed)fn(...args);});};
+ const event=(type,fn)=>{if(type)player.addEventListener(type,((epoch)=>(...args)=>{if(!disposed&&epoch===generation)fn(...args);})(generation));};
  function qualities(){if(!ready||!playing||blocked)return;try{const q=lowestQuality(player.getQualities());if(!q){quality.textContent='Минимум · ожидание';return;}const actual=player.getQuality();if(actual===q.id){lastQualityRequest=null;quality.textContent='Минимум · '+q.label;return;}quality.textContent='Запрошено · '+q.label;const now=Date.now();if(lastQualityRequest===q.id&&now-lastQualityAt<60000)return;if(now-lastQualityAt<10000)return;lastQualityRequest=q.id;lastQualityAt=now;player.setQuality(q.id);}catch{quality.textContent='Качество недоступно';}}
  function isPlaying(){if(!ready||!playing||blocked)return false;try{return !player.isPaused();}catch{return false;}}
+ function reloadVideo(automatic,now){
+  if(disposed||automatic&&(blocked||manualPause||reloadAttempts>=2||lastReloadAt&&now-lastReloadAt<120000))return false;
+  if(automatic){reloadAttempts++;lastReloadAt=now;}else{reloadAttempts=0;lastReloadAt=0;manualPause=false;}
+  // Keep the chat, points and card mounted. Ignore events from the replaced iframe.
+  generation++;ready=false;playing=false;blocked=false;pausedAt=0;recoveryUsed=false;recoveryAt=0;stallAt=0;healthyAt=0;createdAt=now;readyAt=0;lastQualityRequest=null;lastQualityAt=0;
+  try{player?.pause();}catch{}player=null;mount.replaceChildren();play.disabled=mute.disabled=vol.disabled=true;play.textContent='▶ Смотреть';quality.textContent='Минимум · ожидание';
+  status.textContent=automatic?'Автоматическая перезагрузка плеера…':'Перезагрузка плеера…';compactStatus.textContent='Перезагрузка…';init();playbackSummary();return true;
+ }
  function checkPlayback(now=Date.now()){
- if(!ready||disposed||blocked||manualPause||document.hidden)return;
- if(mount.getBoundingClientRect&&window.innerWidth&&window.innerHeight){const r=mount.getBoundingClientRect();if(r.right<=0||r.bottom<=0||r.left>=window.innerWidth||r.top>=window.innerHeight)return;}
- try{
-  if(!player.isPaused()){pausedAt=0;return;}
-  if(!pausedAt){pausedAt=now;compactStatus.textContent='На паузе';}
-  if(now-pausedAt<8000||now-readyAt<12000)return;
-  if(recoveryUsed){if(recoveryAt&&now-recoveryAt>12000){status.textContent='Плеер остался на паузе · нажми Смотреть';compactStatus.textContent='На паузе';}return;}
-  recoveryUsed=true;recoveryAt=now;playing=false;status.textContent='Пробуем продолжить эфир…';compactStatus.textContent='Возобновление…';player.play();
- }catch{status.textContent='Не удалось продолжить эфир';compactStatus.textContent='Ошибка';}
+  if(disposed||blocked||manualPause||document.hidden){stallAt=0;healthyAt=0;return;}
+  if(mount.getBoundingClientRect&&window.innerWidth&&window.innerHeight){const r=mount.getBoundingClientRect();if(r.right<=0||r.bottom<=0||r.left>=window.innerWidth||r.top>=window.innerHeight){stallAt=0;healthyAt=0;return;}}
+  const reload=()=>{if(!reloadVideo(true,now)&&reloadAttempts>=2){status.textContent='Плеер не восстановился · нажми ↻';compactStatus.textContent='Нужна перезагрузка';}};
+  if(!ready){if(now-createdAt>=60000)reload();return;}
+  try{
+   if(player.isPaused()){
+    healthyAt=0;stallAt=0;
+    if(!pausedAt){pausedAt=now;compactStatus.textContent='На паузе';}
+    if(now-pausedAt<8000||now-readyAt<12000)return;
+    if(recoveryUsed){if(recoveryAt&&now-recoveryAt>=30000)reload();return;}
+    recoveryUsed=true;recoveryAt=now;playing=false;status.textContent='Пробуем продолжить эфир…';compactStatus.textContent='Возобновление…';player.play();return;
+   }
+   pausedAt=0;
+   // isPaused() is false during buffering. Only act on a sustained lack of playback
+   // or explicit zero buffer and zero FPS, never on an advertisement signal.
+   let zeroBuffer=false;
+   try{const stats=player.getPlaybackStats?.();zeroBuffer=stats?.bufferSize===0&&stats?.fps===0;}catch{}
+   if(!playing||zeroBuffer){healthyAt=0;if(!stallAt)stallAt=now;if(now-stallAt>=120000)reload();return;}
+   stallAt=0;recoveryAt=0;recoveryUsed=false;
+   if(!healthyAt)healthyAt=now;if(now-healthyAt>=60000){reloadAttempts=0;lastReloadAt=0;}
+  }catch{healthyAt=0;if(!stallAt)stallAt=now;if(now-stallAt>=120000)reload();}
  }
  const setMuted=()=>{if(!ready)return;pref.muted=true;player.setMuted(true);mute.textContent='Включить звук';saveSettings();};
  const resumeMutedIfBlocked=()=>{if(!ready||!blocked)return;try{pref.muted=true;player.setMuted(true);mute.textContent='Включить звук';player.play();}catch{}};
- const startWithSound=()=>{if(!ready)return;try{manualPause=false;recoveryUsed=false;recoveryAt=0;pausedAt=0;pref.muted=false;if(pref.volume<=0){pref.volume=0.5;vol.value=50;}player.setVolume(pref.volume);player.setMuted(false);mute.textContent='Выключить звук';if(blocked||player.isPaused())player.play();saveSettings();}catch{}};
+ const startWithSound=()=>{if(!ready)return;try{manualPause=false;recoveryUsed=false;recoveryAt=0;pausedAt=0;reloadAttempts=0;lastReloadAt=0;pref.muted=false;if(pref.volume<=0){pref.volume=0.5;vol.value=50;}player.setVolume(pref.volume);player.setMuted(false);mute.textContent='Выключить звук';if(blocked||player.isPaused())player.play();saveSettings();}catch{}};
 
  function init(){if(!window.Twitch?.Player){status.textContent='Не загрузился официальный плеер. Открой Twitch ↗.';return;}try{player=new Twitch.Player(mount.id,{channel:s.user_login,width:'100%',height:'100%',parent:[location.hostname],autoplay:true,muted:pref.muted});const P=Twitch.Player;
  event(P.READY,()=>{ready=true;readyAt=Date.now();player.setVolume(pref.volume);mute.disabled=vol.disabled=play.disabled=false;if(!playing&&!blocked)status.textContent='Плеер готов · ожидаем запуск';play.textContent=player.isPaused()?'▶ Смотреть':'Ⅱ Пауза';qualities();});
- event(P.PLAYING,()=>{playing=true;blocked=false;manualPause=false;pausedAt=0;recoveryAt=0;compactStatus.textContent='Играет';if(s.guest)guestStatus(id,true);play.textContent='Ⅱ Пауза';status.textContent='Воспроизводится';qualities();playbackSummary();});
+ event(P.PLAYING,()=>{playing=true;blocked=false;manualPause=false;pausedAt=0;recoveryAt=0;recoveryUsed=false;stallAt=0;compactStatus.textContent='Играет';if(s.guest)guestStatus(id,true);play.textContent='Ⅱ Пауза';status.textContent='Воспроизводится';qualities();playbackSummary();});
  event(P.PAUSE,()=>{playing=false;pausedAt=Date.now();compactStatus.textContent='На паузе';playbackSummary();play.textContent='▶ Смотреть';if(!blocked)status.textContent='На паузе · нажми Смотреть для продолжения';});
  event(P.PLAYBACK_BLOCKED,()=>{blocked=true;playing=false;compactStatus.textContent='Запуск заблокирован';playbackSummary();play.textContent='▶ Смотреть';status.textContent='Автозапуск заблокирован — нажми Смотреть или выбери запуск без звука.';});
  event(P.ONLINE,()=>{if(s.guest)guestStatus(id,true);if(!playing&&!blocked)status.textContent='Канал в эфире · ожидаем запуск';});
