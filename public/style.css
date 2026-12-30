@@ -10,3 +10,6 @@
 .quality-lock{font-size:11px;color:var(--purple);padding:5px 7px;border:1px solid var(--line);border-radius:8px;white-space:nowrap}
 
 .column-control{display:flex;align-items:center;gap:7px}.column-control label{margin:0;white-space:nowrap}.column-control input{width:90px;padding:8px 10px}.fav-name small.status-unavailable{color:#e6b570}
+
+.autoplay-control{display:flex;align-items:center;gap:6px;margin:0;color:var(--muted);white-space:nowrap;cursor:pointer}.autoplay-control input{width:15px;height:15px;accent-color:var(--purple)}.workarea{display:flex;flex-direction:column;align-items:stretch}.workarea>section{width:100%;flex:none;min-width:0}
+.stream.compact-mode{width:402px;min-width:402px;max-width:402px;align-self:start}.stream.compact-mode .stream-body{display:block}.stream.compact-mode .player{width:400px;min-width:400px;height:300px;min-height:300px}.stream.compact-mode .stream-head{gap:7px}.compact-expand{font-size:11px;padding:5px 8px;white-space:nowrap}.stream.compact-mode .stream-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.stream.compact-mode .points-row{min-height:30px;padding:5px 10px}
