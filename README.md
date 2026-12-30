@@ -48,3 +48,8 @@ https://developers.cloudflare.com/workers/static-assets/binding/
 5. Если поле показывает «—», значит реальное значение не получено; если текущая версия Twitch изменила DOM, селектор потребуется обновить. Расширение не делает запросов к приватному API Twitch, не подменяет сетевые запросы, не открывает вкладки автоматически и не влияет на ограничения многопоточного просмотра. Автосбор просто пробует нажать действительно присутствующую видимую кнопку бонуса канала, не обещает начисление. Проверка на живом Twitch с авторизованным аккаунтом пока не пройдена.
 
 Принцип работы подтвержден открытым обсуждением разработчиков BetterTTV: https://github.com/night/betterttv/issues/5216 .
+
+
+## Production deployment
+Worker: `twitch-multiview-app` · https://twitch-multiview-app.cvote3.workers.dev
+Twitch OAuth callback: `https://twitch-multiview-app.cvote3.workers.dev/auth/callback`. D1 is already provisioned; production schema initialized. Set `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` as Cloudflare runtime secrets. Never commit either secret to GitHub.
