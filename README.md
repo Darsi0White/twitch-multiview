@@ -53,3 +53,5 @@ https://developers.cloudflare.com/workers/static-assets/binding/
 ## Production deployment
 Worker: `twitch-multiview-app` · https://twitch-multiview-app.cvote3.workers.dev
 Twitch OAuth callback: `https://twitch-multiview-app.cvote3.workers.dev/auth/callback`. D1 is already provisioned; production schema initialized. Set `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` as Cloudflare runtime secrets. Never commit either secret to GitHub.
+
+Cloudflare builds are connected to the `main` branch.
