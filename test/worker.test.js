@@ -1,0 +1,9 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker,{cleanLogin,chunks} from '../src/worker.js';
+test('valid channels and Twitch URLs',()=>{assert.equal(cleanLogin(' Sasavot '),'sasavot');assert.equal(cleanLogin('https://www.twitch.tv/formixyouknow?foo=1'),'formixyouknow');assert.equal(cleanLogin('https://evil.com/sasavot'),null);assert.equal(cleanLogin('<script>'),null);});
+test('Helix chunks at 100',()=>assert.deepEqual(chunks(Array.from({length:201},(_,i)=>i)).map(x=>x.length),[100,100,1]));
+test('unconfigured status is honest',async()=>{const res=await worker.fetch(new Request('https://example.test/api/config'),{});assert.deepEqual(await res.json(),{configured:false});});
+test('oauth cannot run without configuration',async()=>{const r=await worker.fetch(new Request('https://example.test/auth/login'),{});assert.equal(r.status,503);});
+test('origin enforced for mutation',async()=>{const env={TWITCH_CLIENT_ID:'id',TWITCH_CLIENT_SECRET:'secret',APP_ORIGIN:'https://example.test',DB:{}};const r=await worker.fetch(new Request('https://example.test/api/import',{method:'POST',headers:{Origin:'https://other.test'}}),env);assert.equal(r.status,403);});
+test('OAuth state check',async()=>{const env={TWITCH_CLIENT_ID:'id',TWITCH_CLIENT_SECRET:'secret',APP_ORIGIN:'https://example.test',DB:{}};let r=await worker.fetch(new Request('https://example.test/auth/login'),env);assert.equal(r.status,302);const u=new URL(r.headers.get('Location'));assert.equal(u.searchParams.get('scope'),'user:read:follows');assert.equal(u.searchParams.get('redirect_uri'),'https://example.test/auth/callback');assert.match(r.headers.get('Set-Cookie'),/HttpOnly/);r=await worker.fetch(new Request('https://example.test/auth/callback?state=bad&code=x'),env);assert.equal(r.status,400);});
