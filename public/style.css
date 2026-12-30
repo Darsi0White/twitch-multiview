@@ -6,3 +6,5 @@
 @media(max-width:740px){.layout{display:block}main{padding:15px 10px}.stream-grid{grid-template-columns:minmax(620px,1fr)}.stream-body{grid-template-columns:minmax(400px,1fr) minmax(200px,30%)}}
 
 .stream-live.unknown{color:var(--muted)}
+
+.quality-lock{font-size:11px;color:var(--purple);padding:5px 7px;border:1px solid var(--line);border-radius:8px;white-space:nowrap}
