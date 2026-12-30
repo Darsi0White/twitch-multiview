@@ -1,4 +1,4 @@
-name = "twitch-multiview"
+name = "twitch-multiview-app"
 main = "src/worker.js"
 compatibility_date = "2026-12-30"
 
@@ -11,3 +11,6 @@ run_worker_first = true
 binding = "DB"
 database_name = "twitch-multiview"
 database_id = "d32e5592-afb7-4996-bd86-a2f28e5734e2"
+
+[vars]
+APP_ORIGIN = "https://twitch-multiview-app.cvote3.workers.dev"
