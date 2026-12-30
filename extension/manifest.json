@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "MultiView — баллы Twitch",
-  "version": "1.1.0",
-  "description": "Читает видимые баллы и собирает доступный бонус на открытой странице канала Twitch.",
+  "version": "1.2.0",
+  "description": "Показывает фактические баллы и состояние видео на обычных страницах Twitch.",
   "permissions": ["storage"],
   "host_permissions": ["https://www.twitch.tv/*"],
   "background": {"service_worker": "background.js"},
