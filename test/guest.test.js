@@ -32,3 +32,8 @@ test('minimum video quality ignores audio and auto, ranks by resolution then fps
  assert.equal(select(['chunked']),'chunked');
  assert.equal(select(['auto','audio_only']),undefined);
 });
+
+test('manual column count may exceed viewport fit but not number of cards',()=>{
+ const context=vm.createContext({});vm.runInContext(source.slice(source.indexOf('function columnCount('),source.indexOf('function layout(')),context);
+ assert.equal(context.columnCount('7',10,2),7);assert.equal(context.columnCount('100',3,2),3);assert.equal(context.columnCount('',10,2),2);assert.equal(context.columnCount('0',10,2),2);
+});
