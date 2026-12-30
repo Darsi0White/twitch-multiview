@@ -8,3 +8,5 @@
 .stream-live.unknown{color:var(--muted)}
 
 .quality-lock{font-size:11px;color:var(--purple);padding:5px 7px;border:1px solid var(--line);border-radius:8px;white-space:nowrap}
+
+.column-control{display:flex;align-items:center;gap:7px}.column-control label{margin:0;white-space:nowrap}.column-control input{width:90px;padding:8px 10px}.fav-name small.status-unavailable{color:#e6b570}
