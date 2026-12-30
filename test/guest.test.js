@@ -4,17 +4,22 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 test('unconfigured site boots into guest, saves channels, shows only confirmed live counts, removes channels',async()=>{
- const nodes=new Map(),storage=new Map(),players=[];
+ const nodes=new Map(),storage=new Map(),players=[];let apiLive=false;
  function node(){return {hidden:false,value:'',style:{},clientWidth:1200,lastChild:{},children:[],classList:{toggle(){}},append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},querySelector(){return this.submit??=node()},setAttribute(){},remove(){}}}
  function get(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);}
  class Player {static READY='ready';static ONLINE='online';static OFFLINE='offline';static PLAYING='playing';constructor(id,options){this.id=id;this.options=options;this.events={};players.push(this);}addEventListener(e,fn){this.events[e]=fn;}pause(){this.paused=true;}play(){this.paused=false;this.playCalls=(this.playCalls||0)+1;}isPaused(){return this.paused??true;}setVolume(){}setMuted(value){this.muted=value;}getQualities(){return ['auto','720p60','160p30'];}getQuality(){return this.currentQuality||'auto';}setQuality(value){this.currentQuality=value;}}
  const w={Twitch:{Player},addEventListener(){}};
- const context=vm.createContext({document:{getElementById:get,createElement:node,querySelectorAll:()=>[]},window:w,Twitch:w.Twitch,location:{hostname:'example.com',search:''},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},fetch:async()=>({ok:true,json:async()=>({configured:false})}),setInterval:()=>1,clearInterval(){},URL,URLSearchParams,Option:function(){},console});
+ const context=vm.createContext({document:{getElementById:get,createElement:node,querySelectorAll:()=>[]},window:w,Twitch:w.Twitch,location:{hostname:'example.com',search:''},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},fetch:async path=>({ok:true,json:async()=>path.includes('guest-streams')?{channels:{sasavot:{live:apiLive,viewers:apiLive?12:null}}}:{configured:false}}),setInterval:()=>1,clearInterval(){},URL,URLSearchParams,Option:function(){},console});
  vm.runInContext(source,context);await new Promise(r=>setImmediate(r));
  assert.equal(get('channel').disabled,false);assert.equal(get('login').hidden,true);
  get('channel').value='https://www.twitch.tv/sasavot';await get('add-form').onsubmit({preventDefault(){},currentTarget:get('add-form')});
- assert.equal(players[0].options.channel,'sasavot');assert.equal(players[0].options.muted,false);assert.equal(get('favorite-count').textContent,1);assert.equal(get('live-count').textContent,'—');assert.equal(get('viewers').textContent,'—');assert.deepEqual(JSON.parse(storage.get('tm-guest-favorites')),['sasavot']);
- players[0].events.ready();assert.equal(players[0].currentQuality,'160p30');players[0].events.online();assert.equal(players[0].playCalls,1);assert.equal(players[0].muted,false);assert.equal(get('live-count').textContent,'1');players[0].events.offline();assert.equal(get('live-count').textContent,'0');players[0].pause();players[0].events.online();assert.equal(players[0].playCalls,2);get('mute-all').onclick();assert.equal(players[0].muted,true);players[0].pause();get('play-all').onclick();assert.equal(players[0].muted,false);assert.equal(players[0].playCalls,3);
+ assert.equal(players.length,0);assert.equal(get('favorite-count').textContent,1);assert.equal(get('live-count').textContent,'0');assert.equal(get('viewers').textContent,'0');assert.deepEqual(JSON.parse(storage.get('tm-guest-favorites')),['sasavot']);
+ apiLive=true;await vm.runInContext('pollGuest()',context);
+ assert.equal(players.length,1);assert.equal(players[0].options.channel,'sasavot');assert.equal(players[0].options.autoplay,true);assert.equal(players[0].options.muted,false);assert.equal(get('live-count').textContent,'1');assert.equal(get('viewers').textContent,'12');
+ players[0].events.ready();assert.equal(players[0].currentQuality,'160p30');get('mute-all').onclick();assert.equal(players[0].muted,true);get('play-all').onclick();assert.equal(players[0].muted,false);assert.equal(players[0].playCalls,1);
+ players[0].events.offline();assert.equal(get('live-count').textContent,'0');assert.equal(vm.runInContext('state.cards.size',context),0);assert.equal(players[0].paused,true);
+ await vm.runInContext('pollGuest()',context);assert.equal(players.length,1);assert.equal(vm.runInContext('state.cards.size',context),0);
+ apiLive=false;await vm.runInContext('pollGuest()',context);apiLive=true;await vm.runInContext('pollGuest()',context);assert.equal(players.length,2);assert.equal(vm.runInContext('state.cards.size',context),1);
  vm.runInContext('remove(state.favorites[0])',context);assert.equal(get('favorite-count').textContent,0);assert.deepEqual(JSON.parse(storage.get('tm-guest-favorites')),[]);
 });
 test('minimum video quality ignores audio and auto, ranks by resolution then fps',()=>{
