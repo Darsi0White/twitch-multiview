@@ -8,5 +8,5 @@
   "background": {"service_worker": "background.js"},
   "action": {"default_popup":"popup.html"},
   "content_scripts": [{"matches":["https://www.twitch.tv/*"],"js":["content.js"],"run_at":"document_idle","all_frames":false}],
-  "externally_connectable": {"matches":["http://localhost/*","https://multiview.example.invalid/*"]}
+  "externally_connectable": {"matches":["http://localhost/*","https://twitch-multiview-app.cvote3.workers.dev/*"]}
 }
