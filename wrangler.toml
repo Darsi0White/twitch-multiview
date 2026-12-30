@@ -10,4 +10,4 @@ run_worker_first = true
 [[d1_databases]]
 binding = "DB"
 database_name = "twitch-multiview"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "d32e5592-afb7-4996-bd86-a2f28e5734e2"
