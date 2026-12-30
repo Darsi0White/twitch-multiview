@@ -23,8 +23,35 @@ function requireUser(s){if(!s)throw new HttpError(401,'Войдите через
 async function favorites(env,id){return (await env.DB.prepare('SELECT broadcaster_id AS id,login,display_name,avatar FROM favorites WHERE user_id=? ORDER BY display_name COLLATE NOCASE').bind(id).all()).results;}
 async function addFavorites(env,id,users){for(let i=0;i<users.length;i+=50){await env.DB.batch(users.slice(i,i+50).map(u=>env.DB.prepare('INSERT INTO favorites(user_id,broadcaster_id,login,display_name,avatar) VALUES(?,?,?,?,?) ON CONFLICT(user_id,broadcaster_id) DO UPDATE SET login=excluded.login,display_name=excluded.display_name,avatar=excluded.avatar').bind(id,u.id,u.login,u.display_name,u.avatar||'')));}}
 export function chunks(items,n=100){return Array.from({length:Math.ceil(items.length/n)},(_,i)=>items.slice(i*n,(i+1)*n));}
+// Public, unauthenticated DecAPI status; no Twitch account data is transmitted.
+export function parseGuestStatus(value){
+ const t=String(value).trim();if(/^\d+$/.test(t)&&Number.isSafeInteger(Number(t)))return {live:true,viewers:Number(t)};
+ if(/^[a-z0-9_]+ is offline[.!]?$/i.test(t))return {live:false,viewers:null};
+ return {live:null,viewers:null};
+}
+async function guestStatus(login,origin){
+ const key=new Request(origin+'/api/guest-status-cache/'+login);
+ const cache=globalThis.caches?.default;
+ try{const cached=await cache?.match(key);if(cached)return await cached.json();}catch{}
+ let result={live:null,viewers:null};
+ try{
+  const r=await fetch('https://decapi.me/twitch/viewercount/'+encodeURIComponent(login),{headers:{Accept:'text/plain'},signal:AbortSignal.timeout(7000)});
+  if(r.ok)result=parseGuestStatus(await r.text());
+ }catch{}
+ if(result.live!==null&&cache){try{await cache.put(key,new Response(JSON.stringify(result),{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=30'}}));}catch{}}
+ return result;
+}
+async function guestStreams(url){
+ const raw=url.searchParams.getAll('channel');
+ if(raw.length>20||raw.some(x=>!(/^[a-z0-9_]{1,25}$/i.test(x))))throw new HttpError(400,'Не более 20 корректных ников на запрос.');
+ const names=[...new Set(raw.map(x=>x.toLowerCase()))];const channels=Object.create(null);
+ // Keep upstream concurrency bounded and share short-lived public status cache.
+ for(const batch of chunks(names,5))await Promise.all(batch.map(async login=>{channels[login]=await guestStatus(login,url.origin);}));
+ return json({channels,checkedAt:Date.now(),source:'DecAPI',cacheMaxSeconds:300});
+}
 async function route(req,env){const url=new URL(req.url),path=url.pathname,method=req.method;
  if(!path.startsWith('/api/')&&!path.startsWith('/auth/'))return env.ASSETS.fetch(req);
+ if(path==='/api/guest-streams'&&method==='GET')return guestStreams(url);
  if(path==='/api/config'&&method==='GET')return json({configured:configured(env)});
  assertConfig(env,url);
  if(method!=='GET'&&req.headers.get('Origin')!==url.origin)throw new HttpError(403,'Недопустимый источник запроса.');
